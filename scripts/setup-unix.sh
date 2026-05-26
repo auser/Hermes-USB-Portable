@@ -51,7 +51,12 @@ mkdir -p "$RUNTIME_DIR" "$SRC_DIR" "$BIN_DIR" "$TMP_DIR"
 # Health check: if ready.flag exists but core files are missing, start fresh
 # ---------------------------------------------------------------------------
 if [ -f "$RUNTIME_DIR/ready.flag" ]; then
-    if [ ! -x "$RUNTIME_DIR/python/bin/python3" ] || [ ! -x "$RUNTIME_DIR/uv/uv" ] || [ ! -x "$RUNTIME_DIR/venv/bin/hermes" ]; then
+    if [ -f "$RUNTIME_DIR/venv.path" ]; then
+        VENV_HERMES="$(cat "$RUNTIME_DIR/venv.path")/bin/hermes"
+    else
+        VENV_HERMES="$RUNTIME_DIR/venv/bin/hermes"
+    fi
+    if [ ! -x "$RUNTIME_DIR/python/bin/python3" ] || [ ! -x "$RUNTIME_DIR/uv/uv" ] || [ ! -x "$VENV_HERMES" ]; then
         warn "ready.flag exists but core files are missing — restarting setup ..."
         rm -f "$RUNTIME_DIR/ready.flag"
     fi
@@ -308,11 +313,10 @@ chmod -R +x "$RUNTIME_DIR/uv" 2>/dev/null || true
 chmod -R +x "$BIN_DIR" 2>/dev/null || true
 
 # ---------------------------------------------------------------------------
-# 7. Create virtual environment
+# 7. Create virtual environment (on local disk — USB/exFAT can't hardlink)
 # ---------------------------------------------------------------------------
 step "Creating Python virtual environment ..."
 PYTHON_EXE="$RUNTIME_DIR/python/bin/python3"
-VENV_DIR="$RUNTIME_DIR/venv"
 UV_EXE="$RUNTIME_DIR/uv/uv"
 
 if [ ! -x "$PYTHON_EXE" ]; then
@@ -320,12 +324,26 @@ if [ ! -x "$PYTHON_EXE" ]; then
     exit 1
 fi
 
-# Bug fix: bare $? check doesn't work under set -e; use if ! pattern instead
-if ! "$UV_EXE" venv "$VENV_DIR" --python "$PYTHON_EXE"; then
-    echo "[ERROR] Failed to create virtual environment"
-    exit 1
+if [ "$PLATFORM" = "macos" ]; then
+    LOCAL_BASE="${TMPDIR:-/tmp}"
+else
+    LOCAL_BASE="/tmp"
 fi
-done_msg "Virtual environment ready"
+
+DRIVE_ID="$(echo "$RUNTIME_DIR" | md5sum 2>/dev/null | cut -c1-8 || echo "hermes")"
+VENV_DIR="${LOCAL_BASE}/hermes-portable-venv-${DRIVE_ID}"
+export UV_CACHE_DIR="${LOCAL_BASE}/hermes-uv-cache-${DRIVE_ID}"
+mkdir -p "$UV_CACHE_DIR"
+echo "$VENV_DIR" > "$RUNTIME_DIR/venv.path"
+
+rm -rf "$VENV_DIR"
+if ! "$UV_EXE" venv "$VENV_DIR" --python "$PYTHON_EXE" --seed 2>/dev/null; then
+    if ! "$UV_EXE" venv "$VENV_DIR" --python "$PYTHON_EXE"; then
+        echo "[ERROR] Failed to create virtual environment"
+        exit 1
+    fi
+fi
+done_msg "Virtual environment ready (local: $VENV_DIR)"
 
 # ---------------------------------------------------------------------------
 # 8. Install Hermes dependencies
@@ -334,11 +352,13 @@ step "Installing Hermes Python dependencies ..."
 echo "        This may take 3-10 minutes depending on your connection."
 VENV_PYTHON="$VENV_DIR/bin/python"
 
-# Try uv first (faster), fall back to pip on unsupported filesystem (e.g. ExFAT)
+# Try uv first (faster), fall back to pip if uv fails
 if ! "$UV_EXE" pip install --python "$VENV_PYTHON" --link-mode=copy -e "$SRC_DIR/hermes-agent[all]" 2>/dev/null; then
     echo "        uv install failed — falling back to pip ..."
-    if ! "$VENV_PYTHON" -m ensurepip --upgrade >/dev/null 2>&1; then
-        echo "[WARN] Could not install pip in virtual environment"
+    if ! "$VENV_PYTHON" -m pip --version >/dev/null 2>&1; then
+        if ! "$UV_EXE" pip install --python "$VENV_PYTHON" pip setuptools wheel 2>/dev/null; then
+            echo "[WARN] Could not bootstrap pip in virtual environment"
+        fi
     fi
     if ! "$VENV_PYTHON" -m pip install -e "$SRC_DIR/hermes-agent[all]"; then
         echo "[ERROR] Failed to install Hermes dependencies"
@@ -378,7 +398,14 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 11. Mark ready
+# 11. Doctor shim (repo-local venv/bin/hermes → real temp venv)
+# ---------------------------------------------------------------------------
+if [ -x "$VENV_DIR/bin/hermes" ]; then
+    bash "$PORTABLE_ROOT/scripts/sync-doctor-shim.sh" "$PORTABLE_ROOT" "$VENV_DIR"
+fi
+
+# ---------------------------------------------------------------------------
+# 12. Mark ready
 # ---------------------------------------------------------------------------
 touch "$RUNTIME_DIR/ready.flag"
 rm -rf "$TMP_DIR"

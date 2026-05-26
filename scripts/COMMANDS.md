@@ -55,6 +55,18 @@ bash reset-unix.sh soft             # Keep data
 bash reset-unix.sh full             # Full wipe
 ```
 
+Soft/full reset also removes the **local-disk** Python venv and uv cache
+(`hermes-portable-venv-*` / `hermes-uv-cache-*` under `/tmp` or `$TMPDIR`)
+when present. Those are recreated on the next `./launch.sh` run.
+
+### Doctor shim (macOS / Linux only)
+
+`scripts/sync-doctor-shim.sh` writes `src/hermes-agent/venv/bin/hermes` as a
+wrapper to the real temp venv so upstream `hermes doctor` does not suggest a
+misleading `pip install -e` in the source tree. Run doctor via the launcher
+(`./launch.sh` → Advanced → Run Doctor). A `~/.local/bin/hermes` warning is
+normal for portable.
+
 ---
 
 ## Hermes CLI Commands

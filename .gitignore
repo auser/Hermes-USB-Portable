@@ -4,3 +4,8 @@ data/
 src/
 *.flag
 *.log
+
+# macOS metadata (common on exFAT/USB volumes)
+.DS_Store
+._*
+.AppleDouble
