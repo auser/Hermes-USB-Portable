@@ -42,7 +42,11 @@ if not exist "%RUNTIME_DIR%\ready.flag" (
 REM ---------------------------------------------------------------------------
 REM Environment isolation - keep everything inside the portable folder
 REM ---------------------------------------------------------------------------
-set "VIRTUAL_ENV=%RUNTIME_DIR%\venv"
+if exist "%RUNTIME_DIR%\venv.path" (
+    set /p VIRTUAL_ENV=<"%RUNTIME_DIR%\venv.path"
+) else (
+    set "VIRTUAL_ENV=%RUNTIME_DIR%\venv"
+)
 set "PATH=%VIRTUAL_ENV%\Scripts;%RUNTIME_DIR%\python;%RUNTIME_DIR%\python\Scripts;%RUNTIME_DIR%\node;%RUNTIME_DIR%\uv;%RUNTIME_DIR%\bin;%PATH%"
 set "PYTHONNOUSERSITE=1"
 set "PYTHONHOME="

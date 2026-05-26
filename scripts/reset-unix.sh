@@ -66,6 +66,28 @@ if [ -d "$ROOT/src/hermes-agent" ]; then
     FOLDERS+=("$ROOT/src/hermes-agent")
 fi
 
+# Temp venv + uv cache live on local disk (see launch.sh / setup-unix.sh).
+TEMP_CLEANUP=()
+for venv_path_file in "$ROOT"/.cache/runtimes/*/venv.path; do
+    if [ -f "$venv_path_file" ]; then
+        _venv_dir="$(cat "$venv_path_file")"
+        if [ -n "$_venv_dir" ] && [ -d "$_venv_dir" ]; then
+            TEMP_CLEANUP+=("$_venv_dir")
+        fi
+    fi
+done
+for _pattern in \
+    "${TMPDIR:-/tmp}"/hermes-portable-venv-* \
+    "${TMPDIR:-/tmp}"/hermes-uv-cache-* \
+    /tmp/hermes-portable-venv-* \
+    /tmp/hermes-uv-cache-*; do
+    for _dir in $_pattern; do
+        if [ -d "$_dir" ]; then
+            TEMP_CLEANUP+=("$_dir")
+        fi
+    done
+done
+
 if [ "$MODE" = "full" ]; then
     if [ -d "$ROOT/data" ]; then
         FOLDERS+=("$ROOT/data")
@@ -84,6 +106,16 @@ for f in "${FOLDERS[@]}"; do
         echo "  - $f (${SIZE} MB)"
     fi
 done
+if [ ${#TEMP_CLEANUP[@]} -gt 0 ]; then
+    echo ""
+    echo "Local-disk caches (outside the portable folder) will also be removed:"
+    for f in "${TEMP_CLEANUP[@]}"; do
+        if [ -d "$f" ]; then
+            SIZE=$(du -sm "$f" 2>/dev/null | cut -f1)
+            echo "  - $f (${SIZE} MB)"
+        fi
+    done
+fi
 
 if [ "$MODE" = "soft" ]; then
     echo ""
@@ -102,6 +134,13 @@ fi
 
 # Perform deletion
 for f in "${FOLDERS[@]}"; do
+    if [ -d "$f" ]; then
+        echo -n "[DEL]   $f ..."
+        rm -rf "$f"
+        echo " done"
+    fi
+done
+for f in "${TEMP_CLEANUP[@]}"; do
     if [ -d "$f" ]; then
         echo -n "[DEL]   $f ..."
         rm -rf "$f"

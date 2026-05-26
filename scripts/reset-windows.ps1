@@ -69,6 +69,25 @@ if (Test-Path $src) {
     $foldersToDelete += $src
 }
 
+# Temp venv may live on local disk when venv.path is used (Unix setup / shared drive).
+$tempCleanup = @()
+$runtimesRoot = Join-Path $Root ".cache\runtimes"
+if (Test-Path $runtimesRoot) {
+    Get-ChildItem $runtimesRoot -Filter "venv.path" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+        $venvDir = (Get-Content $_.FullName -Raw).Trim()
+        if ($venvDir -and (Test-Path $venvDir)) {
+            $tempCleanup += $venvDir
+        }
+    }
+}
+$localTemp = [System.IO.Path]::GetTempPath()
+foreach ($pattern in @("hermes-portable-venv-*", "hermes-uv-cache-*")) {
+    Get-ChildItem (Join-Path $localTemp $pattern) -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+        $tempCleanup += $_.FullName
+    }
+}
+$tempCleanup = $tempCleanup | Select-Object -Unique
+
 # --- Full reset: also delete data ---
 if ($Mode -eq "full") {
     $data = Join-Path $Root "data"
@@ -91,6 +110,17 @@ foreach ($f in $foldersToDelete) {
     }
     Write-Host "  - $f ($size MB)" -ForegroundColor Red
 }
+if ($tempCleanup.Count -gt 0) {
+    Write-Host ""
+    Write-Host "Local-disk caches (outside the portable folder) will also be removed:" -ForegroundColor Yellow
+    foreach ($f in $tempCleanup) {
+        $size = 0
+        if (Test-Path $f) {
+            $size = [math]::Round((Get-ChildItem $f -Recurse -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum / 1MB, 1)
+        }
+        Write-Host "  - $f ($size MB)" -ForegroundColor Red
+    }
+}
 
 if ($Mode -eq "soft") {
     Write-Host ""
@@ -109,6 +139,13 @@ if ($confirm -ne "yes") {
 
 # Perform deletion
 foreach ($f in $foldersToDelete) {
+    if (Test-Path $f) {
+        Write-Host "[DEL]   $f ..." -NoNewline
+        Remove-Item $f -Recurse -Force
+        Write-Host " done" -ForegroundColor Green
+    }
+}
+foreach ($f in $tempCleanup) {
     if (Test-Path $f) {
         Write-Host "[DEL]   $f ..." -NoNewline
         Remove-Item $f -Recurse -Force
