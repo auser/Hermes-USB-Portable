@@ -116,6 +116,11 @@ if [ ! -x "$VIRTUAL_ENV/bin/python" ]; then
     echo "[OK]    Venv rebuilt."
 fi
 
+# Upstream `hermes doctor` expects src/hermes-agent/venv/bin/hermes; the real venv is on local disk.
+if [ -x "$VIRTUAL_ENV/bin/hermes" ]; then
+    bash "$PORTABLE_ROOT/scripts/sync-doctor-shim.sh" "$PORTABLE_ROOT" "$VIRTUAL_ENV"
+fi
+
 export HERMES_HOME="$HERMES_HOME"
 export VIRTUAL_ENV
 export PATH="$VIRTUAL_ENV/bin:$RUNTIME_DIR/python/bin:$RUNTIME_DIR/node/bin:$RUNTIME_DIR/uv:$RUNTIME_DIR/bin:$PATH"
@@ -334,6 +339,8 @@ show_advanced() {
 
 adv_doctor() {
     clear
+    echo -e "${CYAN}Portable note:${RESET} ~/.local/bin/hermes is optional when using this launcher."
+    echo ""
     hermes doctor
     read -p "Press Enter to continue ..."
     show_advanced

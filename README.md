@@ -215,6 +215,15 @@ Keep your agent up-to-date with the latest improvements from Nous Research:
 *   **Solution**: Copy the `hermes-portable` directory onto the local SSD and run from there.
 </details>
 
+<details>
+<summary><strong> <code>hermes doctor</code> warns about venv or <code>~/.local/bin/hermes</code></strong></summary>
+
+*   Portable keeps the real Python virtualenv on **local disk** (under `/tmp` or `$TMPDIR`), not in `src/hermes-agent/venv`, because many USB drives use exFAT and cannot host `uv`'s hardlinks.
+*   The launcher syncs a small `src/hermes-agent/venv/bin/hermes` shim so doctor can find the CLI entry point. Run doctor via **`./launch.sh`** (Advanced → Run Doctor), not from a bare shell in `src/hermes-agent`.
+*   A warning about **`~/.local/bin/hermes`** is normal for portable — you do not need a global install; the launcher already puts the temp venv on `PATH`.
+*   Do **not** run `pip install -e '.[all]'` inside `src/hermes-agent` unless you are doing standalone development; use the launcher to rebuild the temp venv instead.
+</details>
+
 ---
 
 ## 📝 Credits & Attribution
